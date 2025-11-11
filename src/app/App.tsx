@@ -22,22 +22,15 @@ import { useRealtimeSession } from "./hooks/useRealtimeSession";
 import { createModerationGuardrail } from "@/app/agentConfigs/guardrails";
 import { useLanguage } from "@/app/contexts/LanguageContext";
 import { useDataCollection } from "./contexts/DataCollectionContext";
-import { useSalesData } from "./contexts/SalesDataContext";
-import { useConsultationData } from "./contexts/ConsultationDataContext";
 
 // Agent configs
 import { allAgentSets, defaultAgentSetKey } from "@/app/agentConfigs";
-import { customerServiceRetailScenario } from "@/app/agentConfigs/customerServiceRetail";
-import { chatSupervisorScenario } from "@/app/agentConfigs/chatSupervisor";
-import { customerServiceRetailCompanyName } from "@/app/agentConfigs/customerServiceRetail";
-import { chatSupervisorCompanyName } from "@/app/agentConfigs/chatSupervisor";
-import { simpleHandoffScenario } from "@/app/agentConfigs/simpleHandoff";
+import { idfcLoanRecoveryScenario } from "@/app/agentConfigs/idfcLoanRecovery";
+import { idfcLoanRecoveryCompanyName } from "@/app/agentConfigs/idfcLoanRecovery";
 
 // Map used by connect logic for scenarios defined via the SDK.
 const sdkScenarioMap: Record<string, RealtimeAgent[]> = {
-  simpleHandoff: simpleHandoffScenario,
-  SingleInterface: customerServiceRetailScenario,
-  chatSupervisor: chatSupervisorScenario,
+  IDFCFirstCapital: idfcLoanRecoveryScenario,
 };
 
 import useAudioDownload from "./hooks/useAudioDownload";
@@ -80,19 +73,7 @@ function App() {
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>("DISCONNECTED");
 
   const { preferredLanguage, setPreferredLanguage } = useLanguage();
-    const { captureDataPoint } = useDataCollection();
-  const {
-    captureSalesData,
-    verifySalesData,
-    captureAllSalesData,
-    pushToLMS,
-    downloadSalesData
-  } = useSalesData();
-  const {
-    captureConsultationData,
-    verifyConsultationData,
-    downloadConsultationData
-  } = useConsultationData();
+  const { captureDataPoint } = useDataCollection();
 
   // Codec selector – lets you toggle between wide-band Opus (48 kHz)
   // and narrow-band PCMU/PCMA (8 kHz) to hear what the agent sounds like on
@@ -206,18 +187,35 @@ function App() {
 
   const fetchEphemeralKey = async (): Promise<string | null> => {
     logClientEvent({ url: "/session" }, "fetch_session_token_request");
-    const tokenResponse = await fetch("/api/session");
-    const data = await tokenResponse.json();
-    logServerEvent(data, "fetch_session_token_response");
+    
+    try {
+      const tokenResponse = await fetch("/api/session");
+      
+      if (!tokenResponse.ok) {
+        const errorData = await tokenResponse.json().catch(() => ({}));
+        logClientEvent(errorData, "error.api_request_failed");
+        console.error("API request failed:", tokenResponse.status, errorData);
+        setSessionStatus("DISCONNECTED");
+        return null;
+      }
+      
+      const data = await tokenResponse.json();
+      logServerEvent(data, "fetch_session_token_response");
 
-    if (!data.client_secret?.value) {
-      logClientEvent(data, "error.no_ephemeral_key");
-      console.error("No ephemeral key provided by the server");
+      if (!data.client_secret?.value) {
+        logClientEvent(data, "error.no_ephemeral_key");
+        console.error("No ephemeral key provided by the server:", data);
+        setSessionStatus("DISCONNECTED");
+        return null;
+      }
+
+      return data.client_secret.value;
+    } catch (error) {
+      logClientEvent({ error: error instanceof Error ? error.message : "Unknown error" }, "error.fetch_ephemeral_key");
+      console.error("Error fetching ephemeral key:", error);
       setSessionStatus("DISCONNECTED");
       return null;
     }
-
-    return data.client_secret.value;
   };
 
   const connectToRealtime = async () => {
@@ -228,7 +226,11 @@ function App() {
 
       try {
         const EPHEMERAL_KEY = await fetchEphemeralKey();
-        if (!EPHEMERAL_KEY) return;
+        if (!EPHEMERAL_KEY) {
+          console.error("Failed to get ephemeral key, cannot connect");
+          setSessionStatus("DISCONNECTED");
+          return;
+        }
 
         // Ensure the selectedAgentName is first so that it becomes the root
         const reorderedAgents = [...sdkScenarioMap[agentSetKey]];
@@ -238,36 +240,28 @@ function App() {
           reorderedAgents.unshift(agent);
         }
 
-        const companyName = agentSetKey === 'SingleInterface'
-          ? customerServiceRetailCompanyName
-          : chatSupervisorCompanyName;
+        const companyName = idfcLoanRecoveryCompanyName;
         const guardrail = createModerationGuardrail(companyName);
 
+        console.log(`[DEBUG] Attempting to connect with ${reorderedAgents.length} agents`);
+        
         await connect({
           getEphemeralKey: async () => EPHEMERAL_KEY,
           initialAgents: reorderedAgents,
           audioElement: sdkAudioElement,
           outputGuardrails: [guardrail],
-                  extraContext: {
-          addTranscriptBreadcrumb,
-          preferredLanguage: preferredLanguage,
-          captureDataPoint,
-          disconnectSession: disconnectFromRealtime,
-          // Sales data functions for Spotlight agent
-          captureSalesData,
-          verifySalesData,
-          captureAllSalesData,
-          pushToLMS,
-          downloadSalesData,
-          // Consultation data functions for Car Dealer agent
-          captureConsultationData,
-          verifyConsultationData,
-        },
+          extraContext: {
+            addTranscriptBreadcrumb,
+            preferredLanguage: preferredLanguage,
+            captureDataPoint,
+            disconnectSession: disconnectFromRealtime,
+          },
         });
         
         console.log(`[DEBUG] Connected with language preference: ${preferredLanguage}`);
       } catch (err) {
         console.error("Error connecting via SDK:", err);
+        console.error("Error details:", err instanceof Error ? err.message : "Unknown error");
         setSessionStatus("DISCONNECTED");
       }
       return;
@@ -569,8 +563,7 @@ function App() {
               src="/pragyaa-logo.svg"
               alt="Pragyaa Logo"
               width={80}
-              height={0} // Set height to 0 and allow style to control it
-              style={{ height: 'auto' }} // This maintains the aspect ratio
+              height={40}
               className="mr-3"
             />
           </div>

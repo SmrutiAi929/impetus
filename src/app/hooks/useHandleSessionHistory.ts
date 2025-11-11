@@ -3,6 +3,7 @@
 import { useRef, useEffect } from "react";
 import { useTranscript } from "@/app/contexts/TranscriptContext";
 import { useEvent } from "@/app/contexts/EventContext";
+import { useDataCollection } from "@/app/contexts/DataCollectionContext";
 import OpenAI from 'openai';
 
 async function correctTextScript(text: string): Promise<string> {
@@ -50,6 +51,7 @@ export function useHandleSessionHistory() {
   } = useTranscript();
 
   const { logServerEvent } = useEvent();
+  const { captureDataPoint } = useDataCollection();
 
   /* ----------------------- helpers ------------------------- */
 
@@ -119,6 +121,65 @@ export function useHandleSessionHistory() {
       `function call result: ${lastFunctionCall?.name}`,
       maybeParseJson(result)
     );
+
+    const parsedResult = maybeParseJson(result);
+
+    // Capture loan details when lookup_loan_details tool is executed
+    if (_functionCall.name === 'lookup_loan_details' && parsedResult) {
+      if (parsedResult.principal_amount) {
+        captureDataPoint('principal_amount', `₹${parsedResult.principal_amount.toLocaleString('en-IN')}`);
+      }
+      if (parsedResult.total_outstanding) {
+        captureDataPoint('total_outstanding', `₹${parsedResult.total_outstanding.toLocaleString('en-IN')}`);
+      }
+    }
+
+    // Capture payment commitment details
+    if (_functionCall.name === 'capture_payment_commitment' && parsedResult) {
+      if (parsedResult.amount_agreed) {
+        captureDataPoint('amount_agreed', `₹${parsedResult.amount_agreed.toLocaleString('en-IN')}`);
+      }
+      if (parsedResult.agreed_date) {
+        captureDataPoint('agreed_date', parsedResult.agreed_date);
+      }
+      if (parsedResult.payment_type && parsedResult.payment_type !== 'UNKNOWN') {
+        captureDataPoint('payment_type', parsedResult.payment_type);
+      }
+      if (parsedResult.mode_of_payment && parsedResult.mode_of_payment !== 'UNKNOWN') {
+        captureDataPoint('mode_of_payment', parsedResult.mode_of_payment);
+      }
+    }
+
+    // Capture escalation details
+    if (_functionCall.name === 'capture_escalation' && parsedResult) {
+      if (parsedResult.escalation_reason) {
+        captureDataPoint('escalation', parsedResult.escalation_reason);
+      }
+    }
+
+    // Capture delay reason
+    if (_functionCall.name === 'capture_delay_reason' && parsedResult?.delay_reason) {
+      captureDataPoint('delay_reason', parsedResult.delay_reason);
+    }
+
+    // Capture recommended action
+    if (_functionCall.name === 'capture_recommended_action' && parsedResult?.recommended_action) {
+      captureDataPoint('recommended_action', parsedResult.recommended_action);
+    }
+
+    // Capture settlement offer when calculated
+    if (_functionCall.name === 'calculate_settlement_offer' && parsedResult) {
+      if (parsedResult.settlement_amount) {
+        captureDataPoint('settlement_amount', `₹${parsedResult.settlement_amount.toLocaleString('en-IN')} (${parsedResult.discount_percentage}% discount)`);
+      }
+    }
+
+    // Capture settlement agreement when customer agrees
+    if (_functionCall.name === 'capture_settlement_agreement' && parsedResult) {
+      if (parsedResult.settlement_amount) {
+        captureDataPoint('settlement_amount', `₹${parsedResult.settlement_amount.toLocaleString('en-IN')} - AGREED`);
+      }
+    }
   }
 
   async function handleHistoryAdded(item: any) {

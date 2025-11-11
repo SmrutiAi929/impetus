@@ -31,25 +31,44 @@ export const useDataCollection = () => {
 };
 
 export const DataCollectionProvider: FC<PropsWithChildren> = ({ children }) => {
-  const [capturedData, setCapturedData] = useState<DataPoint[]>([
-    { id: 'store_id', name: 'Store ID/Code', value: null, status: 'pending' },
+  // Simplified store data capture for Impetus
+  const storeVerificationData: DataPoint[] = [
+    { id: 'store_id', name: 'Store ID', value: null, status: 'pending' },
     { id: 'address_line_1', name: 'Address Line 1', value: null, status: 'pending' },
-    { id: 'locality', name: 'Locality', value: null, status: 'pending' },
-    { id: 'landmark', name: 'Landmark', value: null, status: 'pending' },
     { id: 'city', name: 'City', value: null, status: 'pending' },
-    { id: 'state', name: 'State', value: null, status: 'pending' },
-    { id: 'pin_code', name: 'PIN Code', value: null, status: 'pending' },
-    { id: 'business_hours', name: 'Business Hours', value: null, status: 'pending' },
-    { id: 'weekly_off', name: 'Weekly Off', value: null, status: 'pending' },
-    { id: 'main_phone_std', name: 'Main Phone Number with STD', value: null, status: 'pending' },
-    { id: 'manager_number', name: 'Store Manager\'s Number', value: null, status: 'pending' },
-    { id: 'store_email', name: 'Store Email ID', value: null, status: 'pending' },
-    { id: 'manager_email', name: 'Store Manager\'s Email ID', value: null, status: 'pending' },
-    { id: 'designation', name: 'Designation of Person', value: null, status: 'pending' },
-    { id: 'parking_options', name: 'Parking Options', value: null, status: 'pending' },
-    { id: 'payment_methods', name: 'Payment Methods Accepted', value: null, status: 'pending' },
-    { id: 'alternate_number', name: 'Alternate Number', value: null, status: 'pending' },
-  ]);
+    { id: 'phone_with_std', name: 'Phone with STD', value: null, status: 'pending' },
+    { id: 'payment_methods', name: 'Payment Methods', value: null, status: 'pending' },
+  ];
+
+  // IDFC Loan Recovery data (removed unwanted fields)
+  const idfcLoanRecoveryData: DataPoint[] = [
+    { id: 'principal_amount', name: 'Principal Amount', value: null, status: 'pending' },
+    { id: 'total_outstanding', name: 'Total Outstanding', value: null, status: 'pending' },
+    { id: 'amount_agreed', name: 'Amount Agreed', value: null, status: 'pending' },
+    { id: 'agreed_date', name: 'Agreed Date', value: null, status: 'pending' },
+    { id: 'payment_type', name: 'Payment Type', value: null, status: 'pending' },
+    { id: 'mode_of_payment', name: 'Mode of Payment', value: null, status: 'pending' },
+    { id: 'settlement_amount', name: 'Settlement Amount', value: null, status: 'pending' },
+    { id: 'escalation', name: 'Escalation', value: null, status: 'pending' },
+    { id: 'delay_reason', name: 'Delay Reason', value: null, status: 'pending' },
+    { id: 'recommended_action', name: 'Recommended Action', value: null, status: 'pending' },
+  ];
+
+  // Start with default data to avoid hydration issues
+  const [capturedData, setCapturedData] = useState<DataPoint[]>(storeVerificationData);
+
+  // Update data when scenario changes (client-side only)
+  React.useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const agentConfig = urlParams.get('agentConfig');
+      if (agentConfig === 'IDFCFirstCapital') {
+        setCapturedData(idfcLoanRecoveryData);
+      } else {
+        setCapturedData(storeVerificationData);
+      }
+    }
+  }, []);
 
   const captureDataPoint = (dataId: string, value: string, status: 'captured' | 'verified' = 'captured') => {
     console.log(`[DataCollection] Capturing ${dataId}: ${value}`);

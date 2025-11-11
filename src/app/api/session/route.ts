@@ -15,12 +15,26 @@ export async function GET() {
         }),
       }
     );
+    
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      console.error("OpenAI API Error:", response.status, errorData);
+      return NextResponse.json(
+        { 
+          error: "Failed to create session", 
+          details: errorData,
+          status: response.status 
+        },
+        { status: response.status }
+      );
+    }
+    
     const data = await response.json();
     return NextResponse.json(data);
   } catch (error) {
     console.error("Error in /session:", error);
     return NextResponse.json(
-      { error: "Internal Server Error" },
+      { error: "Internal Server Error", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }
@@ -44,12 +58,26 @@ export async function POST(req: Request) {
         }),
       }
     );
+    
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      console.error("OpenAI API Error:", response.status, errorData);
+      return NextResponse.json(
+        { 
+          error: "Failed to create session", 
+          details: errorData,
+          status: response.status 
+        },
+        { status: response.status }
+      );
+    }
+    
     const data = await response.json();
     return NextResponse.json(data);
   } catch (error) {
     console.error("Error in /session:", error);
     return NextResponse.json(
-      { error: "Internal Server Error" },
+      { error: "Internal Server Error", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }

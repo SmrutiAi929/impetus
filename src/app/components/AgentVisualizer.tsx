@@ -22,8 +22,6 @@ import {
   ChatBubbleLeftRightIcon
 } from '@heroicons/react/24/solid';
 import { useDataCollection } from '../contexts/DataCollectionContext';
-import { useSalesData } from '../contexts/SalesDataContext';
-import { useConsultationData } from '../contexts/ConsultationDataContext';
 
 const AgentVisualizer = ({ 
   isExpanded, 
@@ -41,34 +39,11 @@ const AgentVisualizer = ({
     exportData,
     captureDataPoint // For demo purposes
   } = useDataCollection();
-  
-  const {
-    salesData,
-    getSalesDataProgress,
-    exportSalesData,
-    downloadSalesData
-  } = useSalesData();
-  const {
-    consultationData,
-    getConsultationProgress,
-    exportConsultationData,
-    downloadConsultationData
-  } = useConsultationData();
 
-  // Determine if we're showing sales data (spotlight agent) or store data (authentication)
-  const isSpotlightAgent = currentAgentName === 'spotlight';
-  const isCarDealerAgent = currentAgentName === 'carDealer';
-  const dataToShow = isSpotlightAgent ? salesData : isCarDealerAgent ? consultationData : capturedData;
-  const completionPercentage = isSpotlightAgent 
-    ? getSalesDataProgress().percentage 
-    : isCarDealerAgent 
-    ? getConsultationProgress().percentage
-    : getCompletionPercentage();
-  const capturedCount = isSpotlightAgent 
-    ? getSalesDataProgress().completed 
-    : isCarDealerAgent
-    ? getConsultationProgress().completed
-    : getCapturedCount();
+  // Use the captured data for all agents
+  const dataToShow = capturedData;
+  const completionPercentage = getCompletionPercentage();
+  const capturedCount = getCapturedCount();
 
   // Call duration tracking
   const [callDuration, setCallDuration] = useState('0:00');
@@ -105,23 +80,17 @@ const AgentVisualizer = ({
 
   // Download collected data as JSON
   const downloadData = () => {
-    if (isSpotlightAgent) {
-      downloadSalesData('json');
-    } else if (isCarDealerAgent) {
-      downloadConsultationData('json');
-    } else {
-      const collectedData = exportData();
-      const dataStr = JSON.stringify(collectedData, null, 2);
-      const dataBlob = new Blob([dataStr], { type: 'application/json' });
-      const url = URL.createObjectURL(dataBlob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `store-verification-data-${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    }
+    const collectedData = exportData();
+    const dataStr = JSON.stringify(collectedData, null, 2);
+    const dataBlob = new Blob([dataStr], { type: 'application/json' });
+    const url = URL.createObjectURL(dataBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `data-collection-${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Icon mapping for data points
@@ -162,45 +131,19 @@ const AgentVisualizer = ({
   };
 
   // Dynamic agent data based on current agent
-  const currentAgent = isSpotlightAgent ? {
-    name: 'Spotlight',
-    description: 'Collecting automotive sales lead data.',
-    status: 'Active',
-  } : isCarDealerAgent ? {
-    name: 'Car Dealer',
-    description: 'Specialized automotive consultation and sales.',
-    status: 'Active',
-  } : {
-    name: 'Authentication',
-    description: 'Collecting store verification data.',
+  const currentAgent = {
+    name: currentAgentName || 'Agent',
+    description: 'Collecting data for processing.',
     status: 'Active',
   };
 
-  // Dynamic handoff agents based on current agent
-  const handoffAgents = isSpotlightAgent ? [
-    { name: 'Car Dealer' },
-    { name: 'Human Agent' },
-  ] : isCarDealerAgent ? [
-    { name: 'Authentication' },
-    { name: 'Returns' },
-    { name: 'Sales' },
-    { name: 'Spotlight' },
-    { name: 'Human Agent' },
-  ] : [
-    { name: 'Returns' },
-    { name: 'Sales' },
+  // Default handoff agents
+  const handoffAgents = [
     { name: 'Human Agent' },
   ];
 
-  const totalDataPoints = isSpotlightAgent ? 3 : isCarDealerAgent ? consultationData.length : capturedData.length;
-  const metrics = isCarDealerAgent ? [
-    { 
-      name: 'Consultation Progress', 
-      value: `${capturedCount}/${totalDataPoints} (${completionPercentage}%)`, 
-      icon: ClipboardDocumentListIcon 
-    },
-    { name: 'Call Duration', value: callDuration, icon: ClockIcon },
-  ] : [
+  const totalDataPoints = capturedData.length;
+  const metrics = [
     { 
       name: 'Data Completion', 
       value: `${capturedCount}/${totalDataPoints} (${completionPercentage}%)`, 
@@ -251,11 +194,11 @@ const AgentVisualizer = ({
             </h3>
             <button
               onClick={downloadData}
-              disabled={isCarDealerAgent ? false : capturedCount === 0}
+              disabled={capturedCount === 0}
               className="flex items-center text-sm bg-green-500 text-white px-3 py-1 rounded-md hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed"
             >
               <ArrowDownTrayIcon className="h-4 w-4 mr-1" />
-              {isCarDealerAgent ? 'Download Summary' : `Download (${capturedCount})`}
+              Download ({capturedCount})
             </button>
           </div>
           
@@ -271,7 +214,7 @@ const AgentVisualizer = ({
             {/* Data Collection Display for all agents */}
             {dataToShow.map((dataPoint) => {
               const IconComponent = getDataPointIcon(dataPoint.id);
-              const displayName = (dataPoint as any).label || (dataPoint as any).name;
+              const displayName = dataPoint.name;
               
               return (
                 <div key={dataPoint.id} className="flex items-center justify-between text-gray-600 border-b border-gray-100 pb-2 last:border-b-0">
@@ -284,15 +227,15 @@ const AgentVisualizer = ({
                       <span className="text-xs text-gray-500 mr-2 max-w-24 truncate">{dataPoint.value}</span>
                     ) : null}
                     <span className={`text-xs px-2 py-1 rounded-full ${
-                      dataPoint.status === 'verified' || dataPoint.status === 'captured' 
+                      (dataPoint.status === 'verified' || dataPoint.status === 'captured')
                         ? 'bg-green-100 text-green-800' 
-                        : dataPoint.status === 'not_available'
+                        : (dataPoint.status as string) === 'not_available'
                         ? 'bg-gray-100 text-gray-600'
                         : 'bg-yellow-100 text-yellow-800'
                     }`}>
                       {dataPoint.status === 'verified' ? 'Verified' : 
                        dataPoint.status === 'captured' ? 'Captured' :
-                       dataPoint.status === 'not_available' ? 'N/A' : 'Pending'}
+                       (dataPoint.status as string) === 'not_available' ? 'N/A' : 'Pending'}
                     </span>
                   </div>
                 </div>
@@ -343,34 +286,34 @@ const AgentVisualizer = ({
           <p className="text-sm text-yellow-700 mb-2 font-medium">Demo: Simulate Data Capture</p>
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => captureDataPoint('store_id', 'SI-123456')}
+              onClick={() => captureDataPoint('total_outstanding', '₹40,000')}
               className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
             >
-              Store ID
+              Total Outstanding
             </button>
             <button
-              onClick={() => captureDataPoint('address_line_1', '123 Main Street, Shop No. 5')}
+              onClick={() => captureDataPoint('amount_agreed', '₹15,000')}
               className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
             >
-              Address Line 1
+              Amount Agreed
             </button>
             <button
-              onClick={() => captureDataPoint('city', 'Mumbai')}
+              onClick={() => captureDataPoint('agreed_date', '15-10-2025')}
               className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
             >
-              City
+              Agreed Date
             </button>
             <button
-              onClick={() => captureDataPoint('main_phone_std', '+91-22-98765-43210')}
+              onClick={() => captureDataPoint('mode_of_payment', 'UPI')}
               className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
             >
-              Phone with STD
+              Mode of Payment
             </button>
             <button
-              onClick={() => captureDataPoint('payment_methods', 'Cash, UPI, Cards')}
+              onClick={() => captureDataPoint('escalation', 'Customer threatened police action')}
               className="text-xs bg-blue-500 text-white px-2 py-1 rounded"
             >
-              Payment Methods
+              Escalation
             </button>
           </div>
         </div>

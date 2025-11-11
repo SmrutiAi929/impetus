@@ -120,37 +120,54 @@ export function useRealtimeSession(callbacks: RealtimeSessionCallbacks = {}) {
 
       updateStatus('CONNECTING');
 
-      const ek = await getEphemeralKey();
-      const rootAgent = initialAgents[0];
+      try {
+        const ek = await getEphemeralKey();
+        if (!ek) {
+          throw new Error('Failed to get ephemeral key');
+        }
 
-      // This lets you use the codec selector in the UI to force narrow-band (8 kHz) codecs to
-      //  simulate how the voice agent sounds over a PSTN/SIP phone call.
-      const codecParam = codecParamRef.current;
-      const audioFormat = audioFormatForCodec(codecParam);
+        const rootAgent = initialAgents[0];
+        if (!rootAgent) {
+          throw new Error('No agents provided');
+        }
 
-      sessionRef.current = new RealtimeSession(rootAgent, {
-        transport: new OpenAIRealtimeWebRTC({
-          audioElement,
-          // Set preferred codec before offer creation
-          changePeerConnection: async (pc: RTCPeerConnection) => {
-            applyCodec(pc);
-            return pc;
+        // This lets you use the codec selector in the UI to force narrow-band (8 kHz) codecs to
+        //  simulate how the voice agent sounds over a PSTN/SIP phone call.
+        const codecParam = codecParamRef.current;
+        const audioFormat = audioFormatForCodec(codecParam);
+
+        console.log('[DEBUG] Creating RealtimeSession with agent:', rootAgent.name);
+
+        sessionRef.current = new RealtimeSession(rootAgent, {
+          transport: new OpenAIRealtimeWebRTC({
+            audioElement,
+            // Set preferred codec before offer creation
+            changePeerConnection: async (pc: RTCPeerConnection) => {
+              applyCodec(pc);
+              return pc;
+            },
+          }),
+          model: 'gpt-4o-realtime-preview-2025-06-03',
+          config: {
+            inputAudioFormat: audioFormat,
+            outputAudioFormat: audioFormat,
+            inputAudioTranscription: {
+              model: 'gpt-4o-mini-transcribe',
+            },
           },
-        }),
-        model: 'gpt-4o-realtime-preview-2025-06-03',
-        config: {
-          inputAudioFormat: audioFormat,
-          outputAudioFormat: audioFormat,
-          inputAudioTranscription: {
-            model: 'gpt-4o-mini-transcribe',
-          },
-        },
-        outputGuardrails: outputGuardrails ?? [],
-        context: extraContext ?? {},
-      });
+          outputGuardrails: outputGuardrails ?? [],
+          context: extraContext ?? {},
+        });
 
-      await sessionRef.current.connect({ apiKey: ek });
-      updateStatus('CONNECTED');
+        console.log('[DEBUG] Attempting to connect to OpenAI Realtime API...');
+        await sessionRef.current.connect({ apiKey: ek });
+        console.log('[DEBUG] Successfully connected to OpenAI Realtime API');
+        updateStatus('CONNECTED');
+      } catch (error) {
+        console.error('[ERROR] Failed to connect to RealtimeSession:', error);
+        updateStatus('DISCONNECTED');
+        throw error; // Re-throw to be handled by the caller
+      }
     },
     [callbacks, updateStatus],
   );
